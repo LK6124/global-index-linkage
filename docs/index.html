@@ -1,0 +1,555 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0e14">
+<meta name="description" content="伦敦金、布伦特原油、美元指数、美债、道琼斯、纳斯达克 六大指数的 20 年联动关系看板，每日自动更新。">
+<title>全球指数联动看板 · 20年</title>
+<style>
+  :root{
+    --bg:#0b0e14; --bg2:#111621; --line:#1e2636; --txt:#e6ebf5;
+    --dim:#8b97ac; --dim2:#5c6879; --up:#3ddc84; --down:#ff5c7a;
+    --gold:#F2C14E; --brent:#5B9BFF; --dxy:#B983FF; --ust:#3DD6A8; --dji:#FF7A59; --ixic:#FF5C8A;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0;background:var(--bg);color:var(--txt);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+    font-size:14px;line-height:1.55;overflow-x:hidden}
+  a{color:var(--brent);text-decoration:none}
+  .wrap{max-width:1240px;margin:0 auto;padding:14px 12px 60px}
+
+  /* ── 顶部 ── */
+  header{padding:6px 2px 14px;border-bottom:1px solid var(--line);margin-bottom:16px}
+  h1{margin:0 0 4px;font-size:19px;font-weight:650;letter-spacing:.3px}
+  h1 .sub{font-size:12px;color:var(--dim);font-weight:400;margin-left:6px}
+  .meta{font-size:11.5px;color:var(--dim2);display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+  .dot{width:5px;height:5px;border-radius:50%;background:var(--up);display:inline-block;
+    box-shadow:0 0 8px var(--up);animation:pulse 2.4s ease-in-out infinite;vertical-align:middle;margin-right:4px}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
+
+  /* ── 实时条 ── */
+  .ticker{display:flex;gap:8px;overflow-x:auto;padding:10px 0 12px;scrollbar-width:none;
+    -webkit-overflow-scrolling:touch;scroll-snap-type:x proximity}
+  .ticker::-webkit-scrollbar{display:none}
+  .tk{flex:0 0 auto;background:var(--bg2);border:1px solid var(--line);border-radius:9px;
+    padding:7px 12px;min-width:104px;scroll-snap-align:start}
+  .tk .n{font-size:10.5px;color:var(--dim);white-space:nowrap}
+  .tk .v{font-size:15px;font-weight:640;font-variant-numeric:tabular-nums;margin-top:1px}
+  .tk .c{font-size:10.5px;font-variant-numeric:tabular-nums}
+
+  /* ── 卡片 ── */
+  .card{background:var(--bg2);border:1px solid var(--line);border-radius:13px;
+    padding:12px 12px 6px;margin-bottom:14px;overflow:hidden}
+  .card h2{margin:0 0 2px;font-size:14px;font-weight:600;display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+  .card h2 .tag{font-size:10px;font-weight:400;color:var(--dim2);background:#0f141e;
+    border:1px solid var(--line);border-radius:5px;padding:1px 6px}
+  .card .desc{font-size:11px;color:var(--dim2);margin:0 0 8px}
+
+  /* ── 控件 ── */
+  .ctrls{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:6px 0 4px}
+  .seg{display:inline-flex;background:#0f141e;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+  .seg button{background:none;border:0;color:var(--dim);font-size:11.5px;padding:5px 11px;
+    cursor:pointer;font-family:inherit;transition:.15s;white-space:nowrap}
+  .seg button.on{background:#22304a;color:#fff}
+  .seg button:active{opacity:.7}
+  .chk{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;color:var(--dim);
+    background:#0f141e;border:1px solid var(--line);border-radius:8px;padding:5px 10px;cursor:pointer;user-select:none}
+  .chk.on{color:#fff;border-color:#33415c;background:#1b2436}
+  .chk .box{width:11px;height:11px;border-radius:3px;border:1.5px solid var(--dim2);display:inline-block}
+  .chk.on .box{background:var(--brent);border-color:var(--brent)}
+
+  /* ── 图 ── */
+  #mainChart{width:100%;height:clamp(300px,52vw,520px)}
+  #rollChart{width:100%;height:clamp(200px,30vw,300px)}
+  #heatAll,#heat1y{width:100%;height:clamp(300px,44vw,400px)}
+
+  /* ── 统计表 ── */
+  .tblhint{display:none;font-size:10.5px;color:var(--dim2);margin:0 0 7px;line-height:1.5}
+  .tblwrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
+  table{border-collapse:collapse;width:100%;font-size:12px;font-variant-numeric:tabular-nums}
+  th,td{padding:7px 9px;text-align:right;white-space:nowrap;border-bottom:1px solid #182031}
+  th{color:var(--dim2);font-weight:500;font-size:10.5px;text-transform:uppercase;letter-spacing:.4px}
+  td:first-child,th:first-child{text-align:left;position:sticky;left:0;background:var(--bg2)}
+  .nm{display:inline-flex;align-items:center;gap:6px}
+  .sw{width:8px;height:8px;border-radius:2px;flex:0 0 auto}
+  .pos{color:var(--up)} .neg{color:var(--down)}
+
+  /* ── 网格 ── */
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  @media(max-width:820px){.grid2{grid-template-columns:1fr}}
+
+  footer{margin-top:22px;padding-top:14px;border-top:1px solid var(--line);
+    font-size:10.5px;color:var(--dim2);line-height:1.7}
+  footer b{color:var(--dim);font-weight:500}
+  .loading{position:fixed;inset:0;background:var(--bg);display:flex;align-items:center;
+    justify-content:center;flex-direction:column;gap:12px;z-index:99;font-size:13px;color:var(--dim)}
+  .spin{width:26px;height:26px;border:2.5px solid #22304a;border-top-color:var(--brent);
+    border-radius:50%;animation:sp .8s linear infinite}
+  @keyframes sp{to{transform:rotate(360deg)}}
+
+  /* ── 窄屏（手机）适配 ── */
+  @media(max-width:600px){
+    #mainChart{height:360px}
+    #rollChart{height:240px}
+    #heatAll,#heat1y{height:min(92vw,340px)}
+    .seg button{padding:8px 12px;min-height:32px}
+    .chk{padding:8px 11px;min-height:32px}
+  }
+  @media(max-width:520px){
+    .tblhint{display:block}
+    .col-vol,.col-mdd{display:none}
+    th,td{padding:7px 7px}
+    table{font-size:12.5px}
+  }
+</style>
+</head>
+<body>
+<div class="loading" id="loading"><div class="spin"></div><div>正在加载行情数据…</div></div>
+
+<div class="wrap">
+  <header>
+    <h1>全球指数联动看板<span class="sub">20 年 · 归一化</span></h1>
+    <div class="meta">
+      <span><span class="dot"></span><span id="genTime">—</span></span>
+      <span id="rangeInfo">—</span>
+      <span id="baseInfo">—</span>
+    </div>
+  </header>
+
+  <div class="ticker" id="ticker"></div>
+
+  <!-- 主图 -->
+  <section class="card">
+    <h2>六大指数归一化走势 <span class="tag">基期 = 100</span></h2>
+    <p class="desc">全部换算到同一基期同一点位，可直接比较涨跌强弱。点击图例可隐藏/显示某条曲线。</p>
+    <div class="ctrls">
+      <div class="seg" id="segRange">
+        <button data-r="20" class="on">20年</button>
+        <button data-r="10">10年</button>
+        <button data-r="5">5年</button>
+        <button data-r="1">1年</button>
+        <button data-r="ytd">今年</button>
+      </div>
+      <div class="chk" id="btnLog"><span class="box"></span>对数轴</div>
+    </div>
+    <div id="mainChart"></div>
+  </section>
+
+  <!-- 滚动相关性 -->
+  <section class="card">
+    <h2>滚动 60 日相关性 <span class="tag">日收益率</span></h2>
+    <p class="desc">相关性会随市场环境剧烈变化：>0 同向、&lt;0 反向、接近 0 无关。这是观察「联动关系」最有效的一张图。</p>
+    <div id="rollChart"></div>
+  </section>
+
+  <!-- 相关性矩阵 -->
+  <div class="grid2">
+    <section class="card">
+      <h2>相关性矩阵 <span class="tag">全区间</span></h2>
+      <div id="heatAll"></div>
+    </section>
+    <section class="card">
+      <h2>相关性矩阵 <span class="tag">近一年</span></h2>
+      <div id="heat1y"></div>
+    </section>
+  </div>
+
+  <!-- 统计表 -->
+  <section class="card">
+    <h2>区间统计 <span class="tag" id="statTag">20年</span></h2>
+    <p class="tblhint">小屏已隐藏「年化波动 / 最大回撤」两列，横屏或桌面端可查看完整数据。</p>
+    <div class="tblwrap">
+      <table>
+        <thead><tr>
+          <th>指数</th><th>基期值</th><th>最新</th><th>累计</th><th>年化</th><th class="col-vol">年化波动</th><th class="col-mdd">最大回撤</th>
+        </tr></thead>
+        <tbody id="statBody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <footer>
+    <div><b>数据说明</b>：<span id="noteTxt">—</span></div>
+    <div style="margin-top:6px"><b>更新</b>：GitHub Actions 每个交易日自动抓取并发布 · <span id="updUtc">—</span></div>
+    <div style="margin-top:6px">数据源：新浪财经（美股/外汇/期货）、美国能源信息署 EIA（布伦特现货）。仅供研究参考，不构成投资建议。</div>
+  </footer>
+</div>
+
+<script src="./vendor/echarts.min.js"></script>
+<script>
+(function () {
+'use strict';
+
+var DATA = null;
+var charts = {};
+var state = { range: '20', log: false };
+
+function $(id) { return document.getElementById(id); }
+/* 窄屏判定：仅影响 ECharts 标签字号，桌面（>600px）保持原样 */
+function isNarrow() { return window.innerWidth <= 600; }
+function fmt(v, d) {
+  if (v === null || v === undefined || isNaN(v)) return '—';
+  var n = Number(v);
+  return n.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
+}
+function pct(v, d) {
+  if (v === null || v === undefined || isNaN(v)) return '—';
+  var s = (v >= 0 ? '+' : '') + Number(v).toFixed(d === undefined ? 2 : d) + '%';
+  return '<span class="' + (v >= 0 ? 'pos' : 'neg') + '">' + s + '</span>';
+}
+
+/* ─────────── 初始化 ─────────── */
+fetch('./data.json?t=' + Date.now())
+  .then(function (r) {
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return r.json();
+  })
+  .then(function (j) {
+    DATA = j;
+    render();
+    $('loading').style.display = 'none';
+  })
+  .catch(function (e) {
+    $('loading').innerHTML = '<div style="color:#ff5c7a">数据加载失败<br><span style="font-size:11px;color:#8b97ac">' +
+      e.message + '</span></div>';
+  });
+
+function render() {
+  $('genTime').textContent = '更新于 ' + DATA.generated;
+  $('rangeInfo').textContent = DATA.window_start + ' → ' + DATA.window_end +
+    '（' + DATA.dates.length + ' 个交易日）';
+  $('baseInfo').textContent = '共同基期 ' + DATA.base_date + ' = 100';
+  $('noteTxt').textContent = DATA.note;
+  $('updUtc').textContent = DATA.generated_utc;
+  renderTicker();
+  renderStats();
+  drawMain();
+  drawRolling();
+  drawHeat('heatAll', DATA.corr.all, '20年');
+  drawHeat('heat1y', DATA.corr.y1, '近一年');
+  bindControls();
+}
+
+/* ─────────── 实时条 ─────────── */
+function renderTicker() {
+  var box = $('ticker');
+  var rt = DATA.realtime || {};
+  var order = ['gold', 'brent', 'dxy'];
+  var html = '';
+  order.forEach(function (k) {
+    var o = rt[k];
+    if (!o || !o.price) return;
+    var chg = (o.prev && o.prev > 0) ? (o.price / o.prev - 1) * 100 : null;
+    var dec = o.price > 1000 ? 2 : (o.price > 100 ? 2 : 3);
+    html += '<div class="tk"><div class="n">' + o.name + ' <span style="opacity:.55">' + (o.time || '') + '</span></div>' +
+      '<div class="v">' + fmt(o.price, dec) + '</div>' +
+      '<div class="c">' + (chg === null ? '—' : pct(chg, 2)) + ' <span style="color:var(--dim2)">日内</span></div></div>';
+  });
+  // 日线收盘等价信息
+  DATA.series.forEach(function (s) {
+    if (s.key === 'gold' || s.key === 'brent' || s.key === 'dxy') return;
+    html += '<div class="tk"><div class="n">' + s.name + '</div>' +
+      '<div class="v">' + fmt(s.last, s.last < 200 ? 2 : 0) + '</div>' +
+      '<div class="c">' + pct(s.change_pct, 2) + ' <span style="color:var(--dim2)">20年</span></div></div>';
+  });
+  box.innerHTML = html;
+}
+
+/* ─────────── 区间切片 ─────────── */
+function sliceRange() {
+  var n = DATA.dates.length;
+  var from = 0;
+  if (state.range === 'ytd') {
+    var y = DATA.window_end.slice(0, 4) + '-01-01';
+    for (var i = 0; i < n; i++) { if (DATA.dates[i] >= y) { from = i; break; } }
+  } else {
+    var years = Number(state.range);
+    var start = new Date(DATA.dates[n - 1]);
+    start.setFullYear(start.getFullYear() - years);
+    var s = start.toISOString().slice(0, 10);
+    for (var j = 0; j < n; j++) { if (DATA.dates[j] >= s) { from = j; break; } }
+  }
+  if (from < 1) from = Math.max(0, 1);
+  return from;
+}
+
+/* ─────────── 主图 ─────────── */
+function drawMain() {
+  var from = sliceRange();
+  var dates = DATA.dates.slice(from);
+  var el = $('mainChart');
+  if (!charts.main) charts.main = echarts.init(el, null, { renderer: 'canvas' });
+
+  var series = DATA.series.map(function (s) {
+    return {
+      name: s.name,
+      type: 'line',
+      showSymbol: false,
+      symbol: 'none',
+      sampling: 'lttb',
+      large: true,
+      largeThreshold: 2000,
+      lineStyle: { width: 1.7, color: s.color },
+      itemStyle: { color: s.color },
+      emphasis: { focus: 'series', lineStyle: { width: 2.6 } },
+      data: s.data.slice(from)
+    };
+  });
+
+  charts.main.setOption({
+    backgroundColor: 'transparent',
+    animation: false,
+    grid: { left: 6, right: 12, top: 34, bottom: 56, containLabel: true },
+    legend: {
+      top: 0, left: 0, itemWidth: 14, itemHeight: 3, itemGap: 12,
+      textStyle: { color: '#8b97ac', fontSize: isNarrow() ? 10 : 11 },
+      inactiveColor: '#3a4454'
+    },
+    tooltip: {
+      trigger: 'axis',
+      axisPointer: { type: 'cross', lineStyle: { color: '#33415c' }, crossStyle: { color: '#33415c' } },
+      backgroundColor: 'rgba(12,17,26,.95)',
+      borderColor: '#243047',
+      textStyle: { color: '#e6ebf5', fontSize: 11.5 },
+      padding: [8, 11],
+      confine: true,
+      formatter: function (ps) {
+        if (!ps || !ps.length) return '';
+        var out = '<div style="color:#8b97ac;font-size:10.5px;margin-bottom:5px">' + ps[0].axisValue + '</div>';
+        var arr = ps.slice().sort(function (a, b) { return (b.data || 0) - (a.data || 0); });
+        arr.forEach(function (p) {
+          if (p.data === null || p.data === undefined) return;
+          var chg = p.data - 100;
+          out += '<div style="display:flex;justify-content:space-between;gap:16px;line-height:1.65">' +
+            '<span>' + p.marker + p.seriesName + '</span>' +
+            '<span style="font-variant-numeric:tabular-nums"><b>' + Number(p.data).toFixed(2) + '</b> ' +
+            '<span style="color:' + (chg >= 0 ? '#3ddc84' : '#ff5c7a') + '">' +
+            (chg >= 0 ? '+' : '') + chg.toFixed(1) + '%</span></span></div>';
+        });
+        return out;
+      }
+    },
+    xAxis: {
+      type: 'category',
+      data: dates,
+      boundaryGap: false,
+      axisLine: { lineStyle: { color: '#1e2636' } },
+      axisTick: { show: false },
+      axisLabel: { color: '#5c6879', fontSize: isNarrow() ? 9 : 10, hideOverlap: true },
+      splitLine: { show: false }
+    },
+    yAxis: {
+      type: state.log ? 'log' : 'value',
+      scale: true,
+      logBase: 10,
+      axisLine: { show: false },
+      axisTick: { show: false },
+      axisLabel: {
+        color: '#5c6879', fontSize: isNarrow() ? 9 : 10,
+        formatter: function (v) { return v >= 1000 ? (v / 1000).toFixed(1) + 'k' : v; }
+      },
+      splitLine: { lineStyle: { color: '#161d2b' } }
+    },
+    dataZoom: [
+      { type: 'inside', throttle: 60 },
+      {
+        type: 'slider', height: 20, bottom: 12,
+        backgroundColor: '#0f141e', borderColor: '#1e2636',
+        fillerColor: 'rgba(91,155,255,.12)',
+        handleStyle: { color: '#5B9BFF' },
+        moveHandleStyle: { color: '#33415c' },
+        dataBackground: { lineStyle: { color: '#2a3548' }, areaStyle: { color: '#182031' } },
+        selectedDataBackground: { lineStyle: { color: '#5B9BFF' }, areaStyle: { color: '#1b2942' } },
+        textStyle: { color: '#5c6879', fontSize: 9 }
+      }
+    ],
+    series: series
+  }, true);
+}
+
+/* ─────────── 滚动相关性 ─────────── */
+function drawRolling() {
+  var from = sliceRange();
+  var dates = DATA.dates.slice(from);
+  if (!charts.roll) charts.roll = echarts.init($('rollChart'), null, { renderer: 'canvas' });
+
+  var palette = ['#F2C14E', '#B983FF', '#FF7A59', '#3DD6A8', '#5B9BFF', '#FF5C8A'];
+  var series = DATA.rolling.map(function (r, i) {
+    return {
+      name: r.label,
+      type: 'line',
+      showSymbol: false,
+      symbol: 'none',
+      sampling: 'lttb',
+      connectNulls: false,
+      lineStyle: { width: 1.4, color: palette[i % palette.length] },
+      itemStyle: { color: palette[i % palette.length] },
+      data: r.data.slice(from)
+    };
+  });
+
+  charts.roll.setOption({
+    backgroundColor: 'transparent',
+    animation: false,
+    grid: { left: 6, right: 12, top: 34, bottom: 12, containLabel: true },
+    legend: {
+      top: 0, left: 0, itemWidth: 14, itemHeight: 3, itemGap: 10,
+      textStyle: { color: '#8b97ac', fontSize: isNarrow() ? 9.5 : 10.5 }, inactiveColor: '#3a4454'
+    },
+    tooltip: {
+      trigger: 'axis',
+      backgroundColor: 'rgba(12,17,26,.95)', borderColor: '#243047',
+      textStyle: { color: '#e6ebf5', fontSize: 11.5 }, confine: true,
+      formatter: function (ps) {
+        if (!ps || !ps.length) return '';
+        var out = '<div style="color:#8b97ac;font-size:10.5px;margin-bottom:5px">' + ps[0].axisValue + '</div>';
+        ps.forEach(function (p) {
+          if (p.data === null || p.data === undefined) return;
+          out += '<div style="line-height:1.65">' + p.marker + p.seriesName +
+            ' <b style="font-variant-numeric:tabular-nums">' + Number(p.data).toFixed(2) + '</b></div>';
+        });
+        return out;
+      }
+    },
+    xAxis: {
+      type: 'category', data: dates, boundaryGap: false,
+      axisLine: { lineStyle: { color: '#1e2636' } }, axisTick: { show: false },
+      axisLabel: { color: '#5c6879', fontSize: isNarrow() ? 9 : 10, hideOverlap: true }, splitLine: { show: false }
+    },
+    yAxis: {
+      type: 'value', min: -1, max: 1, interval: 0.5,
+      axisLine: { show: false }, axisTick: { show: false },
+      axisLabel: { color: '#5c6879', fontSize: isNarrow() ? 9 : 10 },
+      splitLine: { lineStyle: { color: '#161d2b' } }
+    },
+    series: series,
+    markLine: undefined
+  }, true);
+}
+
+/* ─────────── 热力图 ─────────── */
+function corrColor(v) {
+  if (v === null || v === undefined) return '#161d2b';
+  var a = Math.min(1, Math.abs(v));
+  if (v >= 0) return 'rgba(61,220,132,' + (0.12 + a * 0.78) + ')';
+  return 'rgba(255,92,122,' + (0.12 + a * 0.78) + ')';
+}
+
+function drawHeat(id, mat, tag) {
+  var el = $(id);
+  if (!charts[id]) charts[id] = echarts.init(el, null, { renderer: 'canvas' });
+  var labels = DATA.corr.labels;
+  var short = labels.map(function (s) { return s.replace('指数', ''); });
+  var data = [];
+  for (var i = 0; i < mat.length; i++) {
+    for (var j = 0; j < mat[i].length; j++) {
+      data.push([j, i, mat[i][j] === null ? '-' : mat[i][j]]);
+    }
+  }
+  charts[id].setOption({
+    backgroundColor: 'transparent',
+    animation: false,
+    grid: { left: 8, right: 8, top: 8, bottom: 8, containLabel: true },
+    tooltip: {
+      backgroundColor: 'rgba(12,17,26,.95)', borderColor: '#243047',
+      textStyle: { color: '#e6ebf5', fontSize: 11.5 },
+      formatter: function (p) {
+        if (typeof p.data[2] !== 'number') return labels[p.data[1]] + ' × ' + labels[p.data[0]] + '：样本不足';
+        return labels[p.data[1]] + ' × ' + labels[p.data[0]] +
+          '<br><b style="font-size:14px">' + p.data[2].toFixed(3) + '</b> <span style="color:#8b97ac">' + tag + '</span>';
+      }
+    },
+    xAxis: {
+      type: 'category', data: short, position: 'bottom',
+      axisLine: { show: false }, axisTick: { show: false },
+      axisLabel: { color: '#8b97ac', fontSize: isNarrow() ? 8.5 : 10, interval: 0 },
+      splitArea: { show: false }
+    },
+    yAxis: {
+      type: 'category', data: short,
+      axisLine: { show: false }, axisTick: { show: false },
+      axisLabel: { color: '#8b97ac', fontSize: isNarrow() ? 8.5 : 10, interval: 0 },
+      splitArea: { show: false }
+    },
+    series: [{
+      type: 'heatmap',
+      data: data,
+      label: {
+        show: true, fontSize: isNarrow() ? 9.5 : 10.5, color: '#0b0e14', fontWeight: 600,
+        formatter: function (p) { return typeof p.data[2] === 'number' ? p.data[2].toFixed(2) : '—'; }
+      },
+      itemStyle: {
+        borderColor: '#0b0e14', borderWidth: 2, borderRadius: 4,
+        color: function (p) { return corrColor(typeof p.data[2] === 'number' ? p.data[2] : null); }
+      },
+      emphasis: { itemStyle: { borderColor: '#5B9BFF', borderWidth: 2 } }
+    }]
+  }, true);
+}
+
+/* ─────────── 统计表 ─────────── */
+function renderStats() {
+  var rows = '';
+  DATA.series.forEach(function (s) {
+    rows += '<tr>' +
+      '<td><span class="nm"><span class="sw" style="background:' + s.color + '"></span>' + s.name + '</span></td>' +
+      '<td>' + fmt(s.base_value, 2) + '</td>' +
+      '<td>' + fmt(s.last, 2) + '</td>' +
+      '<td>' + pct(s.change_pct, 1) + '</td>' +
+      '<td class="' + (s.cagr >= 0 ? 'pos' : 'neg') + '">' + (s.cagr >= 0 ? '+' : '') + fmt(s.cagr, 1) + '%</td>' +
+      '<td class="col-vol">' + fmt(s.vol, 1) + '%</td>' +
+      '<td class="col-mdd neg">' + fmt(s.mdd, 1) + '%</td>' +
+      '</tr>';
+  });
+  $('statBody').innerHTML = rows;
+  $('statTag').textContent = DATA.window_start.slice(0, 4) + '–' + DATA.window_end.slice(0, 4);
+}
+
+/* ─────────── 交互 ─────────── */
+function bindControls() {
+  $('segRange').addEventListener('click', function (e) {
+    var b = e.target.closest('button');
+    if (!b) return;
+    Array.prototype.forEach.call(this.querySelectorAll('button'), function (x) {
+      x.classList.toggle('on', x === b);
+    });
+    state.range = b.getAttribute('data-r');
+    drawMain();
+    drawRolling();
+  });
+
+  $('btnLog').addEventListener('click', function () {
+    state.log = !state.log;
+    this.classList.toggle('on', state.log);
+    drawMain();
+  });
+
+  var t;
+  var lastNarrow = isNarrow();
+  window.addEventListener('resize', function () {
+    clearTimeout(t);
+    t = setTimeout(function () {
+      var nw = isNarrow();
+      if (nw !== lastNarrow) {
+        /* 跨过 600px 断点：字号随宽度变化，需要按新宽度重绘 */
+        lastNarrow = nw;
+        drawMain();
+        drawRolling();
+        drawHeat('heatAll', DATA.corr.all, '20年');
+        drawHeat('heat1y', DATA.corr.y1, '近一年');
+      } else {
+        Object.keys(charts).forEach(function (k) { charts[k] && charts[k].resize(); });
+      }
+    }, 150);
+  });
+  window.addEventListener('orientationchange', function () {
+    setTimeout(function () {
+      Object.keys(charts).forEach(function (k) { charts[k] && charts[k].resize(); });
+    }, 260);
+  });
+}
+})();
+</script>
+</body>
+</html>
