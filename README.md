@@ -8,7 +8,14 @@
 ## 在线查看
 
 - 电脑 / 手机浏览器打开：**https://lk6124.github.io/global-index-linkage/**
-- 手机可以「添加到主屏幕」，当成一个 App 用。
+
+### 手机上怎么用
+
+**iPhone（Safari）**：打开上面的链接 → 底部「分享」按钮 → 「添加到主屏幕」 → 桌面会出现图标，点开是全屏无地址栏的看板。
+
+**安卓（Chrome / Edge）**：打开链接 → 右上角「⋮」 → 「添加到主屏幕」/「安装应用」。
+
+页面的 `manifest.webmanifest` 已配置 `display: standalone`，所以装到桌面后看起来就是一个独立 App，没有浏览器工具栏挤占屏幕。图表支持双指缩放与左右拖动查看细节。
 
 ## 图上能看到什么
 
@@ -58,8 +65,19 @@ python -m http.server 8765 --directory docs            # 本地预览 http://127
 
 ```
 fetch_data.py                 抓取 + 归一化 + 统计 + 写 data.json
+make_icon.py                  生成主屏图标（512 / 192 / apple-touch）
 docs/index.html               单文件看板（无构建、无框架）
 docs/data.json                生成的数据（每日由 Actions 刷新）
+docs/manifest.webmanifest     PWA 配置，支持「添加到主屏幕」
 docs/vendor/echarts.min.js    图表库本地化，离线可用
 .github/workflows/update.yml  每日自动更新
 ```
+
+## 已知取舍
+
+- **「实时」的边界**：页面顶部的实时条在每次打开页面时刷新一次（伦敦金 / 布伦特 / 美元指数为最新报价，其余为最近收盘），
+  不是逐秒推送的行情。要做到真正的秒级刷新，需要浏览器直连行情源，而免费且允许跨域直连（CORS）的接口极少，
+  目前能稳定直连的只有金价（`api.gold-api.com`）。若后续需要更强的实时性，可接入付费行情 API 或自建中转服务。
+- **美债的代理选择**：用 TLH（10–20 年期美债 ETF）而非 TLT，是因为 TLT 在新浪只有 2016 年之后的数据，
+  而 TLH 从 2007 年就有，能完整覆盖 20 年窗口。代价是不含票息，长期收益被低估。
+- **布伦特现货与期货**：EIA 官方现货数据止于一定日期，其后用新浪布伦特期货按比例接续，接缝处已在代码中做对齐。
