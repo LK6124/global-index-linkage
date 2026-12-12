@@ -84,6 +84,16 @@
   .sw{width:8px;height:8px;border-radius:2px;flex:0 0 auto}
   .pos{color:var(--up)} .neg{color:var(--down)}
 
+  /* ── 小倍数图（每个指数独立纵轴，专治低波动品种被压平） ── */
+  .mg{display:grid;grid-template-columns:repeat(3,1fr);gap:9px}
+  @media(max-width:760px){.mg{grid-template-columns:repeat(2,1fr);gap:7px}}
+  .mini{background:#0f141e;border:1px solid var(--line);border-radius:9px;padding:7px 7px 2px}
+  .mini .t{font-size:10.5px;color:var(--dim);margin:0 0 2px;display:flex;
+    align-items:center;justify-content:space-between;gap:5px;white-space:nowrap;overflow:hidden}
+  .mini .t span{overflow:hidden;text-overflow:ellipsis}
+  .mini .t b{font-weight:640;font-variant-numeric:tabular-nums;flex:0 0 auto}
+  .mini .ch{width:100%;height:78px}
+
   /* ── 网格 ── */
   .grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
   @media(max-width:820px){.grid2{grid-template-columns:1fr}}
@@ -132,8 +142,8 @@
 
   <!-- 主图 -->
   <section class="card">
-    <h2>六大指数归一化走势 <span class="tag">基期 = 100</span></h2>
-    <p class="desc">全部换算到同一基期同一点位，可直接比较涨跌强弱。点击图例可隐藏/显示某条曲线。</p>
+    <h2>六大指数归一化走势 <span class="tag" id="mainTag">基期 = 100</span></h2>
+    <p class="desc" id="mainDesc">全部换算到同一基期同一点位，可直接比较涨跌强弱。点击图例可隐藏/显示某条曲线。</p>
     <div class="ctrls">
       <div class="seg" id="segRange">
         <button data-r="20" class="on">20年</button>
@@ -142,9 +152,20 @@
         <button data-r="1">1年</button>
         <button data-r="ytd">今年</button>
       </div>
+      <div class="seg" id="segMode">
+        <button data-m="norm" class="on">归一化</button>
+        <button data-m="z">标准分</button>
+      </div>
       <div class="chk" id="btnLog"><span class="box"></span>对数轴</div>
     </div>
     <div id="mainChart"></div>
+  </section>
+
+  <!-- 小倍数图：每个指数独立纵轴 -->
+  <section class="card">
+    <h2>各自独立纵轴 <span class="tag">小倍数图</span></h2>
+    <p class="desc">每张图单独拉伸到自己的高低点，专看<strong>形态与波动节奏</strong>。美元指数、美债的振幅在这张图里不会被高涨幅品种压平。</p>
+    <div class="mg" id="miniGrid"></div>
   </section>
 
   <!-- 滚动相关性 -->
@@ -194,7 +215,7 @@
 
 var DATA = null;
 var charts = {};
-var state = { range: '20', log: false };
+var state = { range: '20', log: false, mode: 'norm' };
 
 function $(id) { return document.getElementById(id); }
 /* 窄屏判定：仅影响 ECharts 标签字号，桌面（>600px）保持原样 */
@@ -236,6 +257,7 @@ function render() {
   renderTicker();
   renderStats();
   drawMain();
+  drawMinis();
   drawRolling();
   drawHeat('heatAll', DATA.corr.all, '20年');
   drawHeat('heat1y', DATA.corr.y1, '近一年');
@@ -285,14 +307,66 @@ function sliceRange() {
   return from;
 }
 
+/* ─────────── 主图缩放 → 小图/相关性联动 ─────────── */
+var zoomState = { start: 0, end: 100 };
+
+/* 由主图 dataZoom 的百分比换算出全局索引窗口 */
+function viewWindow() {
+  var from = sliceRange();
+  var total = DATA.dates.length - from;
+  if (total <= 1) return { i0: from, i1: DATA.dates.length - 1 };
+  var span = total - 1;
+  var i0 = from + Math.round(zoomState.start / 100 * span);
+  var i1 = from + Math.round(zoomState.end / 100 * span);
+  if (i0 < 0) i0 = 0;
+  if (i1 > DATA.dates.length - 1) i1 = DATA.dates.length - 1;
+  if (i1 <= i0) i1 = Math.min(DATA.dates.length - 1, i0 + 1);
+  return { i0: i0, i1: i1 };
+}
+
+var zoomTimer = 0;
+function scheduleRelink() {
+  if (zoomTimer) return;
+  zoomTimer = setTimeout(function () {
+    zoomTimer = 0;
+    var w = viewWindow();
+    drawMinis(w);
+    drawRolling(w);
+  }, 16);
+}
+
 /* ─────────── 主图 ─────────── */
+/* 标准分（z-score）：按全窗口 20 年样本计算均值与标准差，
+   这样切换区间/时间缩放时纵轴含义保持不变 */
+function zStats() {
+  if (zStats.cache) return zStats.cache;
+  var out = {};
+  DATA.series.forEach(function (s) {
+    var v = s.data, n = v.length, sum = 0, sq = 0;
+    for (var i = 0; i < n; i++) { sum += v[i]; sq += v[i] * v[i]; }
+    var mean = sum / n;
+    var sd = Math.sqrt(Math.max(0, sq / n - mean * mean));
+    out[s.key] = { mean: mean, sd: sd || 1 };
+  });
+  zStats.cache = out;
+  return out;
+}
+
 function drawMain() {
   var from = sliceRange();
   var dates = DATA.dates.slice(from);
   var el = $('mainChart');
   if (!charts.main) charts.main = echarts.init(el, null, { renderer: 'canvas' });
 
+  var isZ = state.mode === 'z';
+  var zs = isZ ? zStats() : null;
+
   var series = DATA.series.map(function (s) {
+    var vals = s.data.slice(from);
+    if (isZ) {
+      var z = zs[s.key];
+      vals = vals.map(function (v) { return (v - z.mean) / z.sd; });
+    }
     return {
       name: s.name,
       type: 'line',
@@ -304,7 +378,7 @@ function drawMain() {
       lineStyle: { width: 1.7, color: s.color },
       itemStyle: { color: s.color },
       emphasis: { focus: 'series', lineStyle: { width: 2.6 } },
-      data: s.data.slice(from)
+      data: vals
     };
   });
 
@@ -331,6 +405,13 @@ function drawMain() {
         var arr = ps.slice().sort(function (a, b) { return (b.data || 0) - (a.data || 0); });
         arr.forEach(function (p) {
           if (p.data === null || p.data === undefined) return;
+          if (isZ) {
+            var z = Number(p.data);
+            out += '<div style="display:flex;justify-content:space-between;gap:16px;line-height:1.65">' +
+              '<span>' + p.marker + p.seriesName + '</span>' +
+              '<span style="font-variant-numeric:tabular-nums"><b>' + (z >= 0 ? '+' : '') + z.toFixed(2) + '</b>σ</span></div>';
+            return;
+          }
           var chg = p.data - 100;
           out += '<div style="display:flex;justify-content:space-between;gap:16px;line-height:1.65">' +
             '<span>' + p.marker + p.seriesName + '</span>' +
@@ -351,21 +432,25 @@ function drawMain() {
       splitLine: { show: false }
     },
     yAxis: {
-      type: state.log ? 'log' : 'value',
+      type: (state.log && !isZ) ? 'log' : 'value',
       scale: true,
       logBase: 10,
       axisLine: { show: false },
       axisTick: { show: false },
       axisLabel: {
         color: '#5c6879', fontSize: isNarrow() ? 9 : 10,
-        formatter: function (v) { return v >= 1000 ? (v / 1000).toFixed(1) + 'k' : v; }
+        formatter: function (v) {
+          if (isZ) return (v > 0 ? '+' : '') + v.toFixed(1) + 'σ';
+          return v >= 1000 ? (v / 1000).toFixed(1) + 'k' : v;
+        }
       },
       splitLine: { lineStyle: { color: '#161d2b' } }
     },
     dataZoom: [
-      { type: 'inside', throttle: 60 },
+      { type: 'inside', throttle: 60, start: zoomState.start, end: zoomState.end },
       {
         type: 'slider', height: 20, bottom: 12,
+        start: zoomState.start, end: zoomState.end,
         backgroundColor: '#0f141e', borderColor: '#1e2636',
         fillerColor: 'rgba(91,155,255,.12)',
         handleStyle: { color: '#5B9BFF' },
@@ -377,12 +462,103 @@ function drawMain() {
     ],
     series: series
   }, true);
+
+  if (!drawMain.wired) {
+    drawMain.wired = true;
+    charts.main.on('dataZoom', function (ev) {
+      var s = null, e = null;
+      if (ev && typeof ev.start === 'number') { s = ev.start; e = ev.end; }
+      else if (ev && ev.batch && ev.batch.length) { s = ev.batch[0].start; e = ev.batch[0].end; }
+      if (s === null) {
+        var dz = charts.main.getOption().dataZoom;
+        if (dz && dz.length) {
+          var d = dz[dz.length - 1];
+          s = d.start; e = d.end;
+        }
+      }
+      if (s === null || s === undefined) return;
+      zoomState.start = s;
+      zoomState.end = e;
+      scheduleRelink();
+    });
+  }
+}
+
+/* ─────────── 小倍数图：每个指数独立纵轴 ─────────── */
+function drawMinis(w) {
+  var win = w || viewWindow();
+  var from = win.i0, to = win.i1 + 1;
+  var dates = DATA.dates.slice(from, to);
+  var grid = $('miniGrid');
+
+  if (!grid.childElementCount) {
+    var h = '';
+    DATA.series.forEach(function (s) {
+      h += '<div class="mini"><div class="t"><span>' + s.name + '</span>' +
+        '<b style="color:' + s.color + '">' + s.change_pct.toFixed(0) + '%</b></div>' +
+        '<div class="ch" id="mini_' + s.key + '"></div></div>';
+    });
+    grid.innerHTML = h;
+  }
+
+  DATA.series.forEach(function (s) {
+    var el = $('mini_' + s.key);
+    if (!el) return;
+    var key = 'mini_' + s.key;
+    if (!charts[key]) charts[key] = echarts.init(el, null, { renderer: 'canvas' });
+    var vals = s.data.slice(from, to);
+    var mn = Math.min.apply(null, vals), mx = Math.max.apply(null, vals);
+
+    charts[key].setOption({
+      backgroundColor: 'transparent',
+      animation: false,
+      grid: { left: 2, right: 3, top: 4, bottom: 4, containLabel: false },
+      tooltip: {
+        trigger: 'axis',
+        backgroundColor: 'rgba(12,17,26,.95)', borderColor: '#243047',
+        textStyle: { color: '#e6ebf5', fontSize: 11 }, confine: true,
+        formatter: function (ps) {
+          if (!ps || !ps.length || ps[0].data == null) return '';
+          return '<div style="color:#8b97ac;font-size:10px">' + ps[0].axisValue + '</div>' +
+            '<b>' + Number(ps[0].data).toFixed(1) + '</b> <span style="color:#8b97ac;font-size:10px">归一</span>';
+        }
+      },
+      xAxis: {
+        type: 'category', data: dates, boundaryGap: false,
+        axisLine: { show: false }, axisTick: { show: false }, axisLabel: { show: false }
+      },
+      yAxis: {
+        type: 'value', min: mn, max: mx,
+        axisLine: { show: false }, axisTick: { show: false },
+        axisLabel: { show: false }, splitLine: { show: false }
+      },
+      series: [{
+        type: 'line', showSymbol: false, symbol: 'none',
+        sampling: 'lttb', large: true, largeThreshold: 2000,
+        lineStyle: { width: 1.4, color: s.color },
+        areaStyle: {
+          color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+            { offset: 0, color: hexA(s.color, 0.26) },
+            { offset: 1, color: hexA(s.color, 0.01) }
+          ])
+        },
+        data: vals
+      }]
+    }, true);
+  });
+}
+
+function hexA(hex, a) {
+  var h = hex.replace('#', '');
+  var r = parseInt(h.slice(0, 2), 16), g = parseInt(h.slice(2, 4), 16), b = parseInt(h.slice(4, 6), 16);
+  return 'rgba(' + r + ',' + g + ',' + b + ',' + a + ')';
 }
 
 /* ─────────── 滚动相关性 ─────────── */
-function drawRolling() {
-  var from = sliceRange();
-  var dates = DATA.dates.slice(from);
+function drawRolling(w) {
+  var win = w || viewWindow();
+  var from = win.i0, to = win.i1 + 1;
+  var dates = DATA.dates.slice(from, to);
   if (!charts.roll) charts.roll = echarts.init($('rollChart'), null, { renderer: 'canvas' });
 
   var palette = ['#F2C14E', '#B983FF', '#FF7A59', '#3DD6A8', '#5B9BFF', '#FF5C8A'];
@@ -396,7 +572,7 @@ function drawRolling() {
       connectNulls: false,
       lineStyle: { width: 1.4, color: palette[i % palette.length] },
       itemStyle: { color: palette[i % palette.length] },
-      data: r.data.slice(from)
+      data: r.data.slice(from, to)
     };
   });
 
@@ -526,8 +702,26 @@ function bindControls() {
       x.classList.toggle('on', x === b);
     });
     state.range = b.getAttribute('data-r');
+    zoomState.start = 0; zoomState.end = 100;
     drawMain();
+    drawMinis();
     drawRolling();
+  });
+  $('segMode').addEventListener('click', function (e) {
+    var b = e.target.closest('button');
+    if (!b) return;
+    Array.prototype.forEach.call(this.querySelectorAll('button'), function (x) {
+      x.classList.toggle('on', x === b);
+    });
+    state.mode = b.getAttribute('data-m');
+    var isZ = state.mode === 'z';
+    $('mainTag').textContent = isZ ? '标准分 σ' : '基期 = 100';
+    $('mainDesc').innerHTML = isZ
+      ? '每条曲线减去自身 20 年均值、再除以自身标准差。纵轴单位为 σ（标准差），三σ 即极值区。波动小的品种（美元、美债）在这个视图下会被展开，可与其他品种同尺度比较"偏离常态的程度"。'
+      : '全部换算到同一基期同一点位，可直接比较涨跌强弱。点击图例可隐藏/显示某条曲线。';
+    $('btnLog').style.opacity = isZ ? .35 : 1;
+    $('btnLog').style.pointerEvents = isZ ? 'none' : 'auto';
+    drawMain();
   });
 
   $('btnLog').addEventListener('click', function () {
@@ -546,6 +740,7 @@ function bindControls() {
         /* 跨过 600px 断点：字号随宽度变化，需要按新宽度重绘 */
         lastNarrow = nw;
         drawMain();
+        drawMinis();
         drawRolling();
         drawHeat('heatAll', DATA.corr.all, '20年');
         drawHeat('heat1y', DATA.corr.y1, '近一年');
