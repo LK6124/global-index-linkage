@@ -1,0 +1,17 @@
+{
+  "name": "全球指数联动看板 · 20年",
+  "short_name": "六指数联动",
+  "description": "伦敦金、布伦特原油、美元指数、美债、道琼斯、纳斯达克 六大指数 20 年归一化走势与联动关系，每日自动更新。",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0b0e14",
+  "theme_color": "#0b0e14",
+  "lang": "zh-CN",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

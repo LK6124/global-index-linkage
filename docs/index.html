@@ -6,6 +6,15 @@
 <meta name="theme-color" content="#0b0e14">
 <meta name="description" content="伦敦金、布伦特原油、美元指数、美债、道琼斯、纳斯达克 六大指数的 20 年联动关系看板，每日自动更新。">
 <title>全球指数联动看板 · 20年</title>
+
+<!-- ── 手机「添加到主屏幕」App 化 ── -->
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="六指数联动">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+
 <style>
   :root{
     --bg:#0b0e14; --bg2:#111621; --line:#1e2636; --txt:#e6ebf5;
@@ -93,13 +102,15 @@
     #mainChart{height:360px}
     #rollChart{height:240px}
     #heatAll,#heat1y{height:min(92vw,340px)}
+    .tk{flex:0 0 132px;padding:7px 10px}
+    .tk .n{overflow:hidden;text-overflow:ellipsis}
     .seg button{padding:8px 12px;min-height:32px}
     .chk{padding:8px 11px;min-height:32px}
   }
-  @media(max-width:520px){
+  @media(max-width:560px){
     .tblhint{display:block}
     .col-vol,.col-mdd{display:none}
-    th,td{padding:7px 7px}
+    th,td{padding:7px 5px}
     table{font-size:12.5px}
   }
 </style>
