@@ -203,7 +203,7 @@
 
   <footer>
     <div><b>数据说明</b>：<span id="noteTxt">—</span></div>
-    <div style="margin-top:6px"><b>更新</b>：GitHub Actions 每个交易日自动抓取并发布 · <span id="updUtc">—</span></div>
+    <div style="margin-top:6px"><b>更新</b>：每天北京时间 08:30 自动抓取并发布，页面打开时直接读缓存 · <span id="updUtc">—</span></div>
     <div style="margin-top:6px">数据源：新浪财经（美股/外汇/期货）、美国能源信息署 EIA（布伦特现货）。仅供研究参考，不构成投资建议。</div>
   </footer>
 </div>
@@ -232,20 +232,48 @@ function pct(v, d) {
 }
 
 /* ─────────── 初始化 ─────────── */
-fetch('./data.json?t=' + Date.now())
-  .then(function (r) {
-    if (!r.ok) throw new Error('HTTP ' + r.status);
-    return r.json();
-  })
-  .then(function (j) {
-    DATA = j;
-    render();
-    $('loading').style.display = 'none';
-  })
-  .catch(function (e) {
-    $('loading').innerHTML = '<div style="color:#ff5c7a">数据加载失败<br><span style="font-size:11px;color:#8b97ac">' +
-      e.message + '</span></div>';
-  });
+/* 数据只在每天 08:30 更新一次，所以这里做两级缓存，打开就是瞬时的：
+   1) 先读 localStorage 上次的完整数据，立刻渲染出来（无网络等待）
+   2) 再后台拉一次 data.json，只有 generated 变了才重绘
+   注意刻意不加 ?t=时间戳，让浏览器 HTTP 缓存（max-age=600 + ETag）也能生效。 */
+var CACHE_KEY = 'gil-data-v1';
+
+function paint(j) {
+  DATA = j;
+  render();
+  $('loading').style.display = 'none';
+}
+
+function boot() {
+  var cached = null;
+  try {
+    var raw = localStorage.getItem(CACHE_KEY);
+    if (raw) cached = JSON.parse(raw);
+  } catch (e) { cached = null; }
+
+  if (cached && cached.dates && cached.series) {
+    try { paint(cached); } catch (e) { /* 缓存损坏则静默走网络 */ }
+  }
+
+  fetch('./data.json', { cache: 'default' })
+    .then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    })
+    .then(function (j) {
+      var changed = !cached || cached.generated !== j.generated;
+      if (changed) paint(j);
+      /* 缓存一份，供下次打开秒开 */
+      try { localStorage.setItem(CACHE_KEY, JSON.stringify(j)); } catch (e) { /* 配额满则忽略 */ }
+    })
+    .catch(function (e) {
+      if (cached) return;                 /* 有旧数据就静默降级 */
+      $('loading').innerHTML = '<div style="color:#ff5c7a">数据加载失败<br><span style="font-size:11px;color:#8b97ac">' +
+        e.message + '</span></div>';
+    });
+}
+
+boot();
 
 function render() {
   $('genTime').textContent = '更新于 ' + DATA.generated;
@@ -277,7 +305,7 @@ function renderTicker() {
     var dec = o.price > 1000 ? 2 : (o.price > 100 ? 2 : 3);
     html += '<div class="tk"><div class="n">' + o.name + ' <span style="opacity:.55">' + (o.time || '') + '</span></div>' +
       '<div class="v">' + fmt(o.price, dec) + '</div>' +
-      '<div class="c">' + (chg === null ? '—' : pct(chg, 2)) + ' <span style="color:var(--dim2)">日内</span></div></div>';
+      '<div class="c">' + (chg === null ? '—' : pct(chg, 2)) + ' <span style="color:var(--dim2)">较前收</span></div></div>';
   });
   // 日线收盘等价信息
   DATA.series.forEach(function (s) {
@@ -695,6 +723,10 @@ function renderStats() {
 
 /* ─────────── 交互 ─────────── */
 function bindControls() {
+  /* paint() 可能被调用两次（先缓存后网络），事件只绑一次 */
+  if (bindControls.done) return;
+  bindControls.done = true;
+
   $('segRange').addEventListener('click', function (e) {
     var b = e.target.closest('button');
     if (!b) return;
@@ -755,6 +787,10 @@ function bindControls() {
     }, 260);
   });
 }
+
+/* boot 必须放在最后：缓存命中时 paint() 是同步执行的，
+   依赖 zoomState / charts / state 等变量已完成初始化 */
+boot();
 })();
 </script>
 </body>

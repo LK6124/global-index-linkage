@@ -2,8 +2,9 @@ name: 每日更新指数数据
 
 on:
   schedule:
-    # 每天 23:10 UTC（美东收盘后 18:10 / 19:10）刷新 docs/data.json
-    - cron: '10 23 * * *'
+    # 每天 00:30 UTC = 北京时间 08:30 更新一次。
+    # 此时美股上一交易日已收盘（21:00/22:00 UTC 收盘），日线完整。
+    - cron: '30 0 * * *'
   workflow_dispatch:      # 也可以手动点一下立即更新
 
 permissions:
